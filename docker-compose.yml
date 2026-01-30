@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:15-alpine
+    container_name: fit_recipes_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: fit_recipes_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Fit Recipes API
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fit_recipes_api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/fit_recipes_db?schema=public
+      CORS_ORIGIN: "*"
+      LOG_LEVEL: debug
+    ports:
+      - "3000:3000"
+    volumes:
+      # Mount source for development (optional)
+      - ./src:/app/src:ro
+
+  # Adminer (Database GUI) - Optional
+  adminer:
+    image: adminer:latest
+    container_name: fit_recipes_adminer
+    restart: unless-stopped
+    depends_on:
+      - db
+    ports:
+      - "8080:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+
+volumes:
+  postgres_data:
+
+networks:
+  default:
+    name: fit_recipes_network

@@ -1,0 +1,282 @@
+// Prisma Schema for Fit Recipes API
+// Complete relational model with normalized nutritional data
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// ENUM DEFINITIONS
+// ============================================
+
+enum RecipeCategory {
+  BREAKFAST
+  LUNCH
+  SNACK
+  DINNER
+}
+
+enum RecipeGoal {
+  WEIGHT_LOSS
+  MUSCLE_GAIN
+  MAINTENANCE
+}
+
+enum IngredientUnit {
+  GRAM
+  MILLILITER
+  UNIT
+  TABLESPOON
+  TEASPOON
+  CUP
+  OUNCE
+  POUND
+  PINCH
+  SLICE
+}
+
+// ============================================
+// RECIPE TABLE
+// ============================================
+
+model Recipe {
+  id                  String         @id @default(uuid())
+  name                String         @db.VarChar(255)
+  description         String?        @db.Text
+  category            RecipeCategory
+  goal                RecipeGoal
+  totalPortionWeight  Int            // Total weight in grams
+  servings            Int            @default(1)
+  prepTimeMinutes     Int?
+  cookTimeMinutes     Int?
+  difficultyLevel     Int?           @default(1) // 1-5 scale
+  
+  // Image URLs (external CDN)
+  imageThumb          String?        @db.VarChar(500)
+  imageFull           String?        @db.VarChar(500)
+  
+  // SEO and search optimization
+  tags                String[]       @default([])
+  
+  // Timestamps
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  
+  // Soft delete support
+  deletedAt           DateTime?
+  
+  // Relations
+  macronutrients      Macronutrient?
+  micronutrients      Micronutrient?
+  vitamins            Vitamin?
+  minerals            Mineral?
+  ingredients         RecipeIngredient[]
+  preparationSteps    PreparationStep[]
+  
+  @@index([category])
+  @@index([goal])
+  @@index([createdAt])
+  @@index([category, goal])
+  @@map("recipes")
+}
+
+// ============================================
+// MACRONUTRIENTS TABLE
+// ============================================
+
+model Macronutrient {
+  id            String   @id @default(uuid())
+  recipeId      String   @unique
+  
+  protein       Float    // grams
+  carbohydrates Float    // grams
+  fats          Float    // grams
+  calories      Float    // kcal
+  
+  // Optional breakdown
+  saturatedFat  Float?   // grams
+  unsaturatedFat Float?  // grams
+  transFat      Float?   // grams
+  sugar         Float?   // grams
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  recipe        Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  
+  @@map("macronutrients")
+}
+
+// ============================================
+// MICRONUTRIENTS TABLE
+// ============================================
+
+model Micronutrient {
+  id            String   @id @default(uuid())
+  recipeId      String   @unique
+  
+  fiber         Float    // grams
+  sodium        Float    // milligrams
+  cholesterol   Float    // milligrams
+  
+  // Optional additional micronutrients
+  water         Float?   // grams
+  alcohol       Float?   // grams
+  caffeine      Float?   // milligrams
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  recipe        Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  
+  @@map("micronutrients")
+}
+
+// ============================================
+// VITAMINS TABLE
+// ============================================
+
+model Vitamin {
+  id          String   @id @default(uuid())
+  recipeId    String   @unique
+  
+  // Fat-soluble vitamins (mcg unless noted)
+  vitaminA    Float?   // mcg RAE
+  vitaminD    Float?   // mcg
+  vitaminE    Float?   // mg
+  vitaminK    Float?   // mcg
+  
+  // Water-soluble vitamins (mg unless noted)
+  vitaminC    Float?   // mg
+  vitaminB1   Float?   // mg (Thiamin)
+  vitaminB2   Float?   // mg (Riboflavin)
+  vitaminB3   Float?   // mg (Niacin)
+  vitaminB5   Float?   // mg (Pantothenic Acid)
+  vitaminB6   Float?   // mg
+  vitaminB7   Float?   // mcg (Biotin)
+  vitaminB9   Float?   // mcg (Folate)
+  vitaminB12  Float?   // mcg
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  recipe      Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  
+  @@map("vitamins")
+}
+
+// ============================================
+// MINERALS TABLE
+// ============================================
+
+model Mineral {
+  id          String   @id @default(uuid())
+  recipeId    String   @unique
+  
+  // Major minerals (mg)
+  calcium     Float?   // mg
+  magnesium   Float?   // mg
+  phosphorus  Float?   // mg
+  potassium   Float?   // mg
+  
+  // Trace minerals
+  iron        Float?   // mg
+  zinc        Float?   // mg
+  copper      Float?   // mg
+  manganese   Float?   // mg
+  selenium    Float?   // mcg
+  iodine      Float?   // mcg
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  recipe      Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  
+  @@map("minerals")
+}
+
+// ============================================
+// INGREDIENTS TABLE (Master list)
+// ============================================
+
+model Ingredient {
+  id          String             @id @default(uuid())
+  name        String             @unique @db.VarChar(255)
+  description String?            @db.Text
+  
+  // Default nutritional values per 100g (optional)
+  caloriesPer100g   Float?
+  proteinPer100g    Float?
+  carbsPer100g      Float?
+  fatPer100g        Float?
+  
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  
+  // Relations
+  recipes     RecipeIngredient[]
+  
+  @@index([name])
+  @@map("ingredients")
+}
+
+// ============================================
+// RECIPE_INGREDIENTS (Junction table)
+// ============================================
+
+model RecipeIngredient {
+  id            String         @id @default(uuid())
+  recipeId      String
+  ingredientId  String
+  
+  quantity      Float
+  unit          IngredientUnit
+  notes         String?        @db.VarChar(255) // e.g., "finely chopped"
+  isOptional    Boolean        @default(false)
+  orderIndex    Int            @default(0)
+  
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  
+  // Relations
+  recipe        Recipe         @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  ingredient    Ingredient     @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  
+  @@unique([recipeId, ingredientId])
+  @@index([recipeId])
+  @@map("recipe_ingredients")
+}
+
+// ============================================
+// PREPARATION STEPS TABLE
+// ============================================
+
+model PreparationStep {
+  id          String   @id @default(uuid())
+  recipeId    String
+  
+  stepNumber  Int
+  instruction String   @db.Text
+  duration    Int?     // minutes (optional)
+  tips        String?  @db.Text
+  imageUrl    String?  @db.VarChar(500)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  recipe      Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  
+  @@unique([recipeId, stepNumber])
+  @@index([recipeId])
+  @@map("preparation_steps")
+}
